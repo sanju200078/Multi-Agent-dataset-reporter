@@ -1,0 +1,188 @@
+# ============================================================
+# 🧩 STEP 1 — Install required libraries
+# ============================================================
+!pip install python-docx pandas --quiet
+
+# ============================================================
+# 🧩 STEP 2 — Import libraries
+# ============================================================
+from docx import Document
+import pandas as pd
+from google.colab import files
+import os
+
+# ============================================================
+# 🧩 STEP 3 — Upload dataset and Word query file
+# ============================================================
+print("📂 Please upload your dataset CSV file (e.g., train.csv):")
+uploaded = files.upload()
+csv_filename = list(uploaded.keys())[0]  # Get uploaded file name
+
+print("📄 Please upload your Word file containing questions (e.g., queries.docx):")
+uploaded_queries = files.upload()
+docx_filename = list(uploaded_queries.keys())[0]
+
+# ============================================================
+# 🧩 STEP 4 — Define Agents
+# ============================================================
+class StatsAgent:
+    def run(self, data):
+        return str(data.describe())
+
+class SchemaAgent:
+    def run(self, data):
+        info = f"Columns: {list(data.columns)}\n\nData types:\n{data.dtypes}"
+        return info
+
+class MissingAgent:
+    def run(self, data):
+        return str(data.isnull().sum())
+
+class InsightAgent:
+    def run(self, data):
+        if 'Age' in data.columns and 'Survived' in data.columns:
+            avg_age_survived = data[data['Survived'] == 1]['Age'].mean()
+            avg_age_not_survived = data[data['Survived'] == 0]['Age'].mean()
+            return (f"Average age (survived): {avg_age_survived:.2f}\n"
+                    f"Average age (not survived): {avg_age_not_survived:.2f}")
+        return "No 'Age' or 'Survived' columns found."
+
+class LLMAgent:
+    def run(self, query):
+        return f"LLM agent placeholder for query: {query}"
+
+# ============================================================
+# 🧩 STEP 5 — Multi-Agent Controller
+# ============================================================
+class DataAssistant:
+    def __init__(self, data):
+        self.data = data
+        self.stats_agent = StatsAgent()
+        self.schema_agent = SchemaAgent()
+        self.missing_agent = MissingAgent()
+        self.insight_agent = InsightAgent()
+        self.llm_agent = LLMAgent()
+
+    def query(self, user_input):
+        text = user_input.lower().strip()
+        # Debug line
+        print(f"Processing query: {text}")
+
+        # Check for schema request
+        if "column" in text or "structure" in text:
+            return self.schema_agent.run(self.data)
+        
+        # Check for summary/statistics request
+        elif "summary" in text or "statistic" in text:
+            return self.stats_agent.run(self.data)
+        
+        # Check for missing/null values
+        elif "missing" in text or "null" in text:
+            return self.missing_agent.run(self.data)
+        
+        # Check for insights
+        elif "insight" in text or ("age" in text and "survival" in text):
+            return self.insight_agent.run(self.data)
+        
+        # Check for top rows
+        elif "top" in text or "head" in text:
+            return str(self.data.head())
+        
+        # Check for specific column total/count
+        elif "total" in text or "count" in text:
+            for col in self.data.columns:
+                if col.strip().lower() in text:
+                    return f"Total non-null entries in '{col}': {self.data[col].count()}"
+        
+        # Check for survived passenger number
+        elif "survived" in text and ("passenger" in text or "number" in text):
+            if 'Survived' in self.data.columns:
+                return f"Number of passengers survived: {self.data['Survived'].sum()}"
+            else:
+                return "'Survived' column not found."
+        
+        else:
+            return self.llm_agent.run(f"Explain dataset insights for: {user_input}")
+
+# ============================================================
+# 🧩 STEP 6 — Read queries from Word file
+# ============================================================
+def read_queries_from_docx(file_path):
+    doc = Document(file_path)
+    queries = []
+    for para in doc.paragraphs:
+        text = para.text.strip()
+        if text:
+            queries.append(text)
+    return queries
+
+# ============================================================
+# 🧩 STEP 7 — Write results into new Word report
+# ============================================================
+def write_results_to_docx(queries, results, output_path="results.docx"):
+    doc = Document()
+    doc.add_heading("📊 Data Assistant Results", level=1)
+    
+    for q, r in zip(queries, results):
+        doc.add_heading(f"🟦 Query: {q}", level=2)
+        doc.add_paragraph(r)
+        doc.add_paragraph("-" * 60)
+    
+    doc.save(output_path)
+    print(f"\n✅ Results saved to: {output_path}")
+    files.download(output_path)
+
+# ============================================================
+# 🧩 STEP 8 — Run the Assistant
+# ============================================================
+# Load dataset
+data = pd.read_csv(csv_filename)
+assistant = DataAssistant(data)
+
+# Read queries from Word document
+queries = read_queries_from_docx(docx_filename)
+
+# Execute each query and collect results
+results = []
+for q in queries:
+    print(f"\n🟦 Query: {q}")
+    answer = assistant.query(q)
+    print("🟢 Answer:")
+    print(answer)
+    print("-" * 80)
+    results.append(answer)
+
+# Write all results into a new Word file
+write_results_to_docx(queries, results, "results.docx")
+
+-----------------------------------------------------
+output
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 253.0/253.0 kB 6.0 MB/s eta 0:00:00
+📂 Please upload your dataset CSV file (e.g., train.csv):
+train.csv
+train.csv(text/csv) - 61194 bytes, last modified: 9/27/2025 - 100% done
+Saving train.csv to train.csv
+📄 Please upload your Word file containing questions (e.g., queries.docx):
+Sanju s anand2.docx
+Sanju s anand2.docx(application/vnd.openxmlformats-officedocument.wordprocessingml.document) - 13832 bytes, last modified: 10/7/2025 - 100% done
+Saving Sanju s anand2.docx to Sanju s anand2.docx
+
+🟦 Query: 1)PassengerId  colum tollal count
+Processing query: 1)passengerid  colum tollal count
+🟢 Answer:
+Total non-null entries in 'PassengerId': 891
+--------------------------------------------------------------------------------
+
+🟦 Query: 2) Survived passenger number?
+Processing query: 2) survived passenger number?
+🟢 Answer:
+Number of passengers survived: 342
+--------------------------------------------------------------------------------
+
+🟦 Query: 3) Age  less than 40 count?
+Processing query: 3) age  less than 40 count?
+🟢 Answer:
+Total non-null entries in 'Age': 714
+--------------------------------------------------------------------------------
+
+✅ Results saved to: results.docx
